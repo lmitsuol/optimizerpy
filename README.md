@@ -2,7 +2,7 @@
 
 **MitsuoBooster** é um utilitário de otimização e limpeza para Windows desenvolvido em Python com interface moderna em modo escuro. O foco do projeto é aplicar ajustes seguros, nativos e 100% reversíveis para melhorar a estabilidade de FPS, reduzir processos em segundo plano e diminuir a latência em jogos.
 
-![Preview do MitsuoBooster]<img width="1054" height="695" alt="preview" src="https://github.com/user-attachments/assets/424021fe-7ab2-4edf-b7e1-3341b0458f3d" />
+**Preview do MitsuoBooster**<img width="1054" height="695" alt="preview" src="https://github.com/user-attachments/assets/424021fe-7ab2-4edf-b7e1-3341b0458f3d" />
 ---
 
 ## 🚀 Funcionalidades
