@@ -6,6 +6,12 @@ import threading
 import json
 import os
 
+try:
+    from PIL import Image, ImageDraw, ImageFont
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
+
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
@@ -15,17 +21,78 @@ def is_admin():
     except:
         return False
 
-class ModernOptimizerApp(ctk.CTk):
+def resource_path(relative_path):
+    """Garante que imagens e ícones funcionem tanto no VS Code quanto dentro do .exe"""
+    base_path = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base_path, relative_path)
+
+def ensure_brand_assets():
+    """Gera automaticamente logo.png e mitsuo.ico com um 'M' estilizado caso ainda não existam."""
+    if not HAS_PIL or getattr(sys, "frozen", False):
+        return
+
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    png_path = os.path.join(base_dir, "logo.png")
+    ico_path = os.path.join(base_dir, "mitsuo.ico")
+
+    if not os.path.exists(png_path) or not os.path.exists(ico_path):
+        size = 256
+        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+
+        # Fundo arredondado escuro com borda azul elétrica
+        draw.rounded_rectangle(
+            [(8, 8), (size - 8, size - 8)],
+            radius=56,
+            fill="#0f172a",
+            outline="#3b82f6",
+            width=10
+        )
+
+        # Desenho geométrico moderno da letra "M"
+        m_points = [
+            (58, 192),   # Base esquerda externa
+            (58, 64),    # Topo esquerdo
+            (94, 64),    # Topo interno esquerdo
+            (128, 122),  # Centro V
+            (162, 64),   # Topo interno direito
+            (198, 64),   # Topo direito
+            (198, 192),  # Base direita externa
+            (166, 192),  # Base direita interna
+            (166, 114),  # Subida direita
+            (128, 174),  # Ponta inferior do V
+            (90, 114),   # Subida esquerda
+            (90, 192),   # Base esquerda interna
+        ]
+        draw.polygon(m_points, fill="#f8fafc")
+
+        # Detalhe azul no centro do "M"
+        draw.polygon([(114, 64), (142, 64), (128, 92)], fill="#3b82f6")
+
+        if not os.path.exists(png_path):
+            img.save(png_path, format="PNG")
+        if not os.path.exists(ico_path):
+            img.save(ico_path, format="ICO", sizes=[(256, 256), (128, 128), (64, 64), (32, 32), (16, 16)])
+
+class MitsuoBoosterApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("CoreBoost — System Optimizer")
-        self.geometry("1040x660")
+        self.title("MitsuoBooster")
+        self.geometry("1060x670")
         self.minsize(960, 600)
-        self.configure(fg_color="#0d1117")
+        self.configure(fg_color="#090d16")
 
-        # Caminho fixo em %APPDATA%\CoreBoost\state.json (funciona mesmo após gerar o .exe)
-        appdata_dir = os.path.join(os.getenv("APPDATA", os.path.expanduser("~")), "CoreBoost")
+        # Define o ícone da janela e barra de tarefas
+        ico_file = resource_path("mitsuo.ico")
+        if os.path.exists(ico_file):
+            try:
+                self.iconbitmap(ico_file)
+            except Exception:
+                pass
+
+        # Caminho fixo em %APPDATA%\MitsuoBooster\state.json
+        appdata_dir = os.path.join(os.getenv("APPDATA", os.path.expanduser("~")), "MitsuoBooster")
         os.makedirs(appdata_dir, exist_ok=True)
         self.state_file = os.path.join(appdata_dir, "state.json")
 
@@ -105,7 +172,6 @@ class ModernOptimizerApp(ctk.CTk):
             }
         ]
 
-        # Carrega estados salvos do JSON ao abrir o programa
         saved_states = self.load_state()
         self.switch_vars = {
             t["id"]: ctk.BooleanVar(value=bool(saved_states.get(t["id"], False)))
@@ -116,9 +182,6 @@ class ModernOptimizerApp(ctk.CTk):
         self.setup_layout()
         self.show_page("otimizacoes")
 
-    # ==========================================================
-    # PERSISTÊNCIA EM JSON
-    # ==========================================================
     def load_state(self):
         if os.path.exists(self.state_file):
             try:
@@ -140,16 +203,44 @@ class ModernOptimizerApp(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        # --- MENU LATERAL ---
-        self.sidebar = ctk.CTkFrame(self, width=210, corner_radius=0, fg_color="#11161f")
+        # --- MENU LATERAL COM MARCA MITSUOBOOSTER ---
+        self.sidebar = ctk.CTkFrame(self, width=230, corner_radius=0, fg_color="#0e1422")
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_rowconfigure(7, weight=1)
 
-        brand = ctk.CTkLabel(
-            self.sidebar, text="⚡ CORE BOOST",
-            font=ctk.CTkFont(size=20, weight="bold"), text_color="#58a6ff"
-        )
-        brand.grid(row=0, column=0, padx=22, pady=(25, 25), sticky="w")
+        brand_box = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        brand_box.grid(row=0, column=0, padx=18, pady=(24, 24), sticky="ew")
+
+        logo_path = resource_path("logo.png")
+        if HAS_PIL and os.path.exists(logo_path):
+            logo_img = ctk.CTkImage(
+                light_image=Image.open(logo_path),
+                dark_image=Image.open(logo_path),
+                size=(38, 38)
+            )
+            ctk.CTkLabel(brand_box, image=logo_img, text="").pack(side="left", padx=(0, 10))
+        else:
+            # Badge de fallback caso Pillow não esteja instalado
+            badge_m = ctk.CTkFrame(
+                brand_box, width=38, height=38, corner_radius=10,
+                fg_color="#172554", border_width=1, border_color="#3b82f6"
+            )
+            badge_m.pack(side="left", padx=(0, 10))
+            badge_m.pack_propagate(False)
+            ctk.CTkLabel(
+                badge_m, text="M", font=ctk.CTkFont(size=20, weight="bold"), text_color="#f8fafc"
+            ).place(relx=0.5, rely=0.5, anchor="center")
+
+        title_stack = ctk.CTkFrame(brand_box, fg_color="transparent")
+        title_stack.pack(side="left")
+        ctk.CTkLabel(
+            title_stack, text="MITSUO",
+            font=ctk.CTkFont(size=18, weight="bold"), text_color="#f8fafc"
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            title_stack, text="BOOSTER",
+            font=ctk.CTkFont(size=11, weight="bold"), text_color="#3b82f6"
+        ).pack(anchor="w")
 
         self.nav_buttons = {}
         nav_items = [
@@ -161,7 +252,7 @@ class ModernOptimizerApp(ctk.CTk):
         for idx, (key, label) in enumerate(nav_items, start=1):
             btn = ctk.CTkButton(
                 self.sidebar, text=label, anchor="w", height=40, corner_radius=8,
-                fg_color="transparent", hover_color="#1c2433",
+                fg_color="transparent", hover_color="#192338",
                 font=ctk.CTkFont(size=14, weight="bold"),
                 command=lambda k=key: self.show_page(k)
             )
@@ -175,16 +266,21 @@ class ModernOptimizerApp(ctk.CTk):
             self.sidebar, text=status_txt, text_color=status_col,
             font=ctk.CTkFont(size=12, weight="bold")
         )
-        self.lbl_admin.grid(row=8, column=0, padx=20, pady=(10, 5), sticky="w")
+        self.lbl_admin.grid(row=8, column=0, padx=20, pady=(10, 4), sticky="w")
 
         self.lbl_feedback = ctk.CTkLabel(
             self.sidebar, text="Pronto.", text_color="#8b949e",
-            font=ctk.CTkFont(size=11), wraplength=175, justify="left"
+            font=ctk.CTkFont(size=11), wraplength=190, justify="left"
         )
-        self.lbl_feedback.grid(row=9, column=0, padx=20, pady=(0, 20), sticky="w")
+        self.lbl_feedback.grid(row=9, column=0, padx=20, pady=(0, 8), sticky="w")
+
+        ctk.CTkLabel(
+            self.sidebar, text="v1.0 • by Mitsuo", text_color="#475569",
+            font=ctk.CTkFont(size=10)
+        ).grid(row=10, column=0, padx=20, pady=(0, 16), sticky="w")
 
         # --- CONTAINER PRINCIPAL ---
-        self.content = ctk.CTkFrame(self, fg_color="#0d1117", corner_radius=0)
+        self.content = ctk.CTkFrame(self, fg_color="#090d16", corner_radius=0)
         self.content.grid(row=0, column=1, sticky="nsew", padx=25, pady=20)
         self.content.grid_columnconfigure(0, weight=1)
         self.content.grid_rowconfigure(1, weight=1)
@@ -201,8 +297,8 @@ class ModernOptimizerApp(ctk.CTk):
     def show_page(self, page_name):
         for key, btn in self.nav_buttons.items():
             btn.configure(
-                fg_color="#1f2937" if key == page_name else "transparent",
-                text_color="#58a6ff" if key == page_name else "#c9d1d9"
+                fg_color="#172554" if key == page_name else "transparent",
+                text_color="#60a5fa" if key == page_name else "#cbd5e1"
             )
 
         for widget in self.content.winfo_children():
@@ -216,7 +312,7 @@ class ModernOptimizerApp(ctk.CTk):
             self.build_restore_page()
 
     # ==========================================================
-    # PÁGINA 1: OTIMIZAÇÕES (CARDS + FILTROS + BUSCA)
+    # PÁGINA 1: OTIMIZAÇÕES
     # ==========================================================
     def build_optimizations_page(self):
         top_bar = ctk.CTkFrame(self.content, fg_color="transparent")
@@ -229,7 +325,7 @@ class ModernOptimizerApp(ctk.CTk):
 
         ctk.CTkLabel(
             header_row, text="Ajustes de Desempenho",
-            font=ctk.CTkFont(size=24, weight="bold"), text_color="#f0f6fc"
+            font=ctk.CTkFont(size=24, weight="bold"), text_color="#f8fafc"
         ).grid(row=0, column=0, sticky="w")
 
         active_count = sum(1 for v in self.switch_vars.values() if v.get())
@@ -240,17 +336,15 @@ class ModernOptimizerApp(ctk.CTk):
         )
         self.badge_active.grid(row=0, column=1, sticky="e")
 
-        # Barra de busca
         self.search_var = ctk.StringVar()
         self.search_var.trace_add("write", lambda *args: self.render_cards())
         search_entry = ctk.CTkEntry(
             top_bar, textvariable=self.search_var, height=38, corner_radius=8,
-            fg_color="#161b22", border_color="#30363d",
+            fg_color="#111827", border_color="#1e293b",
             placeholder_text="🔍  Buscar ajustes por nome ou descrição..."
         )
         search_entry.grid(row=1, column=0, sticky="ew", pady=(12, 10))
 
-        # Botões de categoria
         cat_frame = ctk.CTkFrame(top_bar, fg_color="transparent")
         cat_frame.grid(row=2, column=0, sticky="w")
 
@@ -264,7 +358,6 @@ class ModernOptimizerApp(ctk.CTk):
             btn.pack(side="left", padx=(0, 8))
             self.cat_buttons[cat] = btn
 
-        # Área rolável para a grade de cards
         self.cards_scroll = ctk.CTkScrollableFrame(
             self.content, fg_color="transparent", corner_radius=0
         )
@@ -277,8 +370,8 @@ class ModernOptimizerApp(ctk.CTk):
         self.current_category = category
         for cat, btn in self.cat_buttons.items():
             btn.configure(
-                fg_color="#1f6feb" if cat == category else "#161b22",
-                hover_color="#388bfd" if cat == category else "#21262d"
+                fg_color="#2563eb" if cat == category else "#111827",
+                hover_color="#3b82f6" if cat == category else "#1e293b"
             )
         self.render_cards()
 
@@ -298,13 +391,12 @@ class ModernOptimizerApp(ctk.CTk):
             is_on = self.switch_vars[tweak["id"]].get()
 
             card = ctk.CTkFrame(
-                self.cards_scroll, fg_color="#131923", corner_radius=12,
-                border_width=1, border_color="#238636" if is_on else "#21262d"
+                self.cards_scroll, fg_color="#0f1624", corner_radius=12,
+                border_width=1, border_color="#238636" if is_on else "#1e293b"
             )
             card.grid(row=row, column=col, padx=6, pady=6, sticky="nsew")
             card.grid_columnconfigure(0, weight=1)
 
-            # Linha superior: Tags + Switch
             top = ctk.CTkFrame(card, fg_color="transparent")
             top.grid(row=0, column=0, padx=16, pady=(14, 6), sticky="ew")
             top.grid_columnconfigure(0, weight=1)
@@ -313,34 +405,32 @@ class ModernOptimizerApp(ctk.CTk):
             tags_box.grid(row=0, column=0, sticky="w")
             for tag in tweak["tags"]:
                 ctk.CTkLabel(
-                    tags_box, text=tag, fg_color="#1c2536", text_color="#79c0ff",
+                    tags_box, text=tag, fg_color="#172554", text_color="#93c5fd",
                     corner_radius=6, padx=8, pady=2, font=ctk.CTkFont(size=11)
                 ).pack(side="left", padx=(0, 6))
 
             sw = ctk.CTkSwitch(
                 top, text="", width=42, variable=self.switch_vars[tweak["id"]],
-                progress_color="#1f6feb",
+                progress_color="#2563eb",
                 command=lambda t=tweak, c=card: self.toggle_tweak(t, c)
             )
             sw.grid(row=0, column=1, sticky="e")
 
-            # Título e Descrição
             ctk.CTkLabel(
                 card, text=tweak["title"], font=ctk.CTkFont(size=15, weight="bold"),
-                text_color="#f0f6fc", anchor="w"
+                text_color="#f8fafc", anchor="w"
             ).grid(row=1, column=0, padx=16, pady=(2, 4), sticky="ew")
 
             ctk.CTkLabel(
                 card, text=tweak["desc"], font=ctk.CTkFont(size=12),
-                text_color="#8b949e", wraplength=320, justify="left", anchor="w"
+                text_color="#94a3b8", wraplength=320, justify="left", anchor="w"
             ).grid(row=2, column=0, padx=16, pady=(0, 14), sticky="ew")
 
     def toggle_tweak(self, tweak, card):
         state = self.switch_vars[tweak["id"]].get()
         cmd = tweak["on"] if state else tweak["off"]
-        card.configure(border_color="#238636" if state else "#21262d")
+        card.configure(border_color="#238636" if state else "#1e293b")
 
-        # Salva o novo estado no arquivo JSON
         self.save_state()
 
         active_count = sum(1 for v in self.switch_vars.values() if v.get())
@@ -355,7 +445,7 @@ class ModernOptimizerApp(ctk.CTk):
     def build_cleanup_page(self):
         ctk.CTkLabel(
             self.content, text="Limpeza do Sistema",
-            font=ctk.CTkFont(size=24, weight="bold"), text_color="#f0f6fc"
+            font=ctk.CTkFont(size=24, weight="bold"), text_color="#f8fafc"
         ).grid(row=0, column=0, sticky="w", pady=(0, 15))
 
         scroll = ctk.CTkScrollableFrame(self.content, fg_color="transparent")
@@ -373,25 +463,25 @@ class ModernOptimizerApp(ctk.CTk):
 
         for idx, (title, desc, cmd) in enumerate(clean_tasks):
             row_card = ctk.CTkFrame(
-                scroll, fg_color="#131923", corner_radius=12,
-                border_width=1, border_color="#21262d"
+                scroll, fg_color="#0f1624", corner_radius=12,
+                border_width=1, border_color="#1e293b"
             )
             row_card.grid(row=idx, column=0, pady=6, sticky="ew")
             row_card.grid_columnconfigure(0, weight=1)
 
             ctk.CTkLabel(
                 row_card, text=title, font=ctk.CTkFont(size=15, weight="bold"),
-                text_color="#f0f6fc"
+                text_color="#f8fafc"
             ).grid(row=0, column=0, padx=18, pady=(12, 2), sticky="w")
 
             ctk.CTkLabel(
                 row_card, text=desc, font=ctk.CTkFont(size=12),
-                text_color="#8b949e"
+                text_color="#94a3b8"
             ).grid(row=1, column=0, padx=18, pady=(0, 12), sticky="w")
 
             ctk.CTkButton(
                 row_card, text="Limpar", width=95, height=34, corner_radius=8,
-                fg_color="#1f6feb", hover_color="#388bfd",
+                fg_color="#2563eb", hover_color="#3b82f6",
                 font=ctk.CTkFont(size=13, weight="bold"),
                 command=lambda c=cmd, t=title: self.run_cleanup(c, t)
             ).grid(row=0, column=1, rowspan=2, padx=18)
@@ -409,25 +499,25 @@ class ModernOptimizerApp(ctk.CTk):
     def build_restore_page(self):
         ctk.CTkLabel(
             self.content, text="Segurança e Restauração",
-            font=ctk.CTkFont(size=24, weight="bold"), text_color="#f0f6fc"
+            font=ctk.CTkFont(size=24, weight="bold"), text_color="#f8fafc"
         ).grid(row=0, column=0, sticky="w", pady=(0, 15))
 
         box = ctk.CTkFrame(
-            self.content, fg_color="#131923", corner_radius=12,
-            border_width=1, border_color="#21262d"
+            self.content, fg_color="#0f1624", corner_radius=12,
+            border_width=1, border_color="#1e293b"
         )
         box.grid(row=1, column=0, sticky="new", pady=6)
         box.grid_columnconfigure(0, weight=1)
 
         ctk.CTkLabel(
             box, text="Criar Ponto de Restauração do Windows",
-            font=ctk.CTkFont(size=16, weight="bold"), text_color="#f0f6fc"
+            font=ctk.CTkFont(size=16, weight="bold"), text_color="#f8fafc"
         ).grid(row=0, column=0, padx=20, pady=(18, 4), sticky="w")
 
         ctk.CTkLabel(
             box,
             text="Ativa a proteção no disco C: e salva um ponto de segurança antes de aplicar ajustes no registro.",
-            font=ctk.CTkFont(size=13), text_color="#8b949e", wraplength=550, justify="left"
+            font=ctk.CTkFont(size=13), text_color="#94a3b8", wraplength=550, justify="left"
         ).grid(row=1, column=0, padx=20, pady=(0, 18), sticky="w")
 
         btn_box = ctk.CTkFrame(box, fg_color="transparent")
@@ -442,7 +532,7 @@ class ModernOptimizerApp(ctk.CTk):
 
         ctk.CTkButton(
             btn_box, text="Abrir Restauração do Windows", height=38, corner_radius=8,
-            fg_color="#21262d", hover_color="#30363d",
+            fg_color="#1e293b", hover_color="#334155",
             font=ctk.CTkFont(size=13, weight="bold"),
             command=lambda: self.run_bg(lambda: self.exec_cmd("rstrui.exe"))
         ).pack(side="left")
@@ -453,7 +543,7 @@ class ModernOptimizerApp(ctk.CTk):
             cmd = (
                 'powershell -Command "'
                 'Enable-ComputerRestore -Drive \'C:\\\' -ErrorAction SilentlyContinue; '
-                'Checkpoint-Computer -Description \'CoreBoost_Backup\' -RestorePointType \'MODIFY_SETTINGS\'"'
+                'Checkpoint-Computer -Description \'MitsuoBooster_Backup\' -RestorePointType \'MODIFY_SETTINGS\'"'
             )
             self.exec_cmd(cmd)
             self.set_status("✔ Ponto de Restauração criado.")
@@ -464,5 +554,6 @@ if __name__ == "__main__":
         ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, " ".join(sys.argv), None, 1)
         sys.exit()
 
-    app = ModernOptimizerApp()
+    ensure_brand_assets()
+    app = MitsuoBoosterApp()
     app.mainloop()
