@@ -3,6 +3,8 @@ import subprocess
 import ctypes
 import sys
 import threading
+import json
+import os
 
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
@@ -17,10 +19,15 @@ class ModernOptimizerApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("System Optimizer Studio")
+        self.title("CoreBoost — System Optimizer")
         self.geometry("1040x660")
         self.minsize(960, 600)
         self.configure(fg_color="#0d1117")
+
+        # Caminho fixo em %APPDATA%\CoreBoost\state.json (funciona mesmo após gerar o .exe)
+        appdata_dir = os.path.join(os.getenv("APPDATA", os.path.expanduser("~")), "CoreBoost")
+        os.makedirs(appdata_dir, exist_ok=True)
+        self.state_file = os.path.join(appdata_dir, "state.json")
 
         # Lista de otimizações disponíveis (100% seguras e reversíveis)
         self.tweaks = [
@@ -98,11 +105,36 @@ class ModernOptimizerApp(ctk.CTk):
             }
         ]
 
-        self.switch_vars = {t["id"]: ctk.BooleanVar(value=False) for t in self.tweaks}
+        # Carrega estados salvos do JSON ao abrir o programa
+        saved_states = self.load_state()
+        self.switch_vars = {
+            t["id"]: ctk.BooleanVar(value=bool(saved_states.get(t["id"], False)))
+            for t in self.tweaks
+        }
         self.current_category = "Todos"
 
         self.setup_layout()
         self.show_page("otimizacoes")
+
+    # ==========================================================
+    # PERSISTÊNCIA EM JSON
+    # ==========================================================
+    def load_state(self):
+        if os.path.exists(self.state_file):
+            try:
+                with open(self.state_file, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except (json.JSONDecodeError, OSError):
+                return {}
+        return {}
+
+    def save_state(self):
+        data = {t_id: var.get() for t_id, var in self.switch_vars.items()}
+        try:
+            with open(self.state_file, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=4)
+        except OSError:
+            pass
 
     def setup_layout(self):
         self.grid_columnconfigure(1, weight=1)
@@ -307,6 +339,9 @@ class ModernOptimizerApp(ctk.CTk):
         state = self.switch_vars[tweak["id"]].get()
         cmd = tweak["on"] if state else tweak["off"]
         card.configure(border_color="#238636" if state else "#21262d")
+
+        # Salva o novo estado no arquivo JSON
+        self.save_state()
 
         active_count = sum(1 for v in self.switch_vars.values() if v.get())
         self.badge_active.configure(text=f"{active_count} Ativos")
